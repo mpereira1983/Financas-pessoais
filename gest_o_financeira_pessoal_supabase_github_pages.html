@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finanças Cloud — Gestão Financeira Pessoal</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Supabase JS v2, Chart.js e pdf-lib -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    /* Scrollbar discreta e moderna */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Toast / Notificações discretas no canto superior direito -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <!-- Modal genérico para mensagens / confirmações sem usar alert() ou confirm() -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-semibold text-slate-900 dark:text-white">Confirmar ação</h3>
+      <p id="confirm-message" class="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed"></p>
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Cancelar
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white transition">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ecrã de Login (exibido quando não há sessão ativa no Supabase) -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-200 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20">
+          <!-- Ícone Carteira SVG -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2h14a2 2 0 002-2v-1m0-4h-4a2 2 0 100 4h4v-4z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Finanças Cloud</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Sincronização segura com Supabase</p>
+        </div>
+      </div>
+
+      <div id="auth-config-warning" class="hidden mb-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+        <strong>Configuração necessária:</strong> Preenche as constantes <code class="font-mono font-semibold">SUPABASE_URL</code> e <code class="font-mono font-semibold">SUPABASE_ANON_KEY</code> no topo do script do <code class="font-mono">index.html</code>.
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">E-mail</label>
+          <input id="login-email" type="email" required autocomplete="email" placeholder="o.teu.email@exemplo.com"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label for="login-password" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Senha</label>
+          <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <p id="login-error" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl p-3"></p>
+        <button id="login-submit-btn" type="submit"
+          class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2">
+          <span>Entrar</span>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span>Faturas guardadas no bucket privado <code class="font-mono">invoices</code></span>
+        <button id="auth-theme-btn" type="button" class="underline hover:text-slate-700 dark:hover:text-slate-200">Alternar tema</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aplicação Principal (visível após autenticação) -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Barra superior em dispositivos móveis -->
+    <header class="lg:hidden sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <button id="mobile-menu-btn" type="button" aria-label="Abrir menu" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <span class="font-bold text-base tracking-tight">Finanças Cloud</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="sync-indicator-mobile" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-medium">
+          Sincronizado
+        </span>
+      </div>
+    </header>
+
+    <!-- Overlay mobile para sidebar -->
+    <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-slate-950/50 hidden lg:hidden"></div>
+
+    <!-- Barra Lateral de Navegação -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-4">
+      <div>
+        <div class="flex items-center justify-between px-2 py-2 mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <div class="font-bold text-sm leading-tight">Finanças Cloud</div>
+              <div id="user-email-badge" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[165px]">Conta ativa</div>
+            </div>
+          </div>
+          <button id="close-sidebar-btn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="space-y-1" aria-label="Navegação principal">
+          <button data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>📊</span><span>Dashboard</span>
+          </button>
+          <button data-nav="transactions" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>💸</span><span>Transações</span>
+          </button>
+          <button data-nav="bills" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>🧾</span><span>Faturas a Pagar</span>
+          </button>
+          <button data-nav="budgets" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>🎯</span><span>Orçamentos</span>
+          </button>
+          <button data-nav="goals" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>🏆</span><span>Metas</span>
+          </button>
+          <button data-nav="categories" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>🏷️</span><span>Categorias</span>
+          </button>
+          <button data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left">
+            <span>⚙️</span><span>Definições</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between px-2 py-1 text-xs text-slate-500 dark:text-slate-400">
+          <span id="sync-status-text">Pronto</span>
+          <button id="refresh-data-btn" type="button" class="text-blue-600 dark:text-blue-400 hover:underline font-medium">Atualizar</button>
+        </div>
+        <button id="logout-btn" type="button"
+          class="w-full py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 text-xs font-semibold transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span>Sair da sessão</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Área de Conteúdo Principal -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <!-- Indicador de carregamento inicial -->
+      <div id="initial-loading" class="hidden py-20 text-center">
+        <div class="inline-block w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-3"></div>
+        <p class="text-sm text-slate-500 dark:text-slate-400">A carregar os teus dados do Supabase...</p>
+      </div>
+
+      <!-- ================= MÓDULO 1: DASHBOARD ================= -->
+      <section id="view-dashboard" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Visão geral de saldos, despesas, faturas próximas e evolução mensal.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="dashboard-month" class="text-xs font-medium text-slate-500 dark:text-slate-400">Mês:</label>
+            <input id="dashboard-month" type="month"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- Cartões de Resumo -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo Acumulado</div>
+            <div id="kpi-balance" class="mt-2 text-2xl font-bold tracking-tight">0,00 €</div>
+            <div id="kpi-balance-sub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">Total receitas menos despesas</div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Receitas do Mês</div>
+            <div id="kpi-income" class="mt-2 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">0,00 €</div>
+            <div id="kpi-income-count" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 entradas</div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Despesas do Mês</div>
+            <div id="kpi-expense" class="mt-2 text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400">0,00 €</div>
+            <div id="kpi-expense-count" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 saídas</div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Faturas Pendentes</div>
+            <div id="kpi-pending-bills" class="mt-2 text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">0,00 €</div>
+            <div id="kpi-pending-bills-count" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 faturas por pagar</div>
+          </div>
+        </div>
+
+        <!-- Gráficos Chart.js -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h2 class="text-base font-semibold mb-1">Fluxo Mensal (Últimos 6 Meses)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Comparação entre receitas e despesas por mês</p>
+            <div class="h-64 relative">
+              <canvas id="cashflow-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h2 class="text-base font-semibold mb-1">Despesas por Categoria</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Distribuição das despesas no mês selecionado</p>
+            <div class="h-64 relative">
+              <canvas id="category-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Transações Recentes e Próximas Faturas -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-base font-semibold">Transações Recentes</h2>
+              <button type="button" data-goto="transactions" class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">Ver todas</button>
+            </div>
+            <div id="dashboard-recent-tx" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm"></div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-base font-semibold">Próximas Faturas</h2>
+              <button type="button" data-goto="bills" class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">Gerir faturas</button>
+            </div>
+            <div id="dashboard-upcoming-bills" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= MÓDULO 2: TRANSAÇÕES ================= -->
+      <section id="view-transactions" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Transações</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Regista receitas e despesas, anexa faturas no Supabase Storage e exporta em PDF único.</p>
+          </div>
+          <button id="export-tx-pdf-btn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center justify-center gap-2 self-start sm:self-auto">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Baixar PDF Único</span>
+          </button>
+        </div>
+
+        <!-- Formulário de Transação -->
+        <form id="tx-form" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 id="tx-form-title" class="text-base font-semibold">Nova Transação</h2>
+            <button id="tx-cancel-edit-btn" type="button" class="hidden text-xs text-slate-500 hover:underline">Cancelar edição</button>
+          </div>
+
+          <input id="tx-id" type="hidden" />
+          <input id="tx-existing-path" type="hidden" />
+          <input id="tx-existing-name" type="hidden" />
+          <input id="tx-existing-mime" type="hidden" />
+          <input id="tx-existing-size" type="hidden" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label for="tx-type" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tipo</label>
+              <select id="tx-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="expense">Despesa</option>
+                <option value="income">Receita</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="tx-amount" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Valor (€)</label>
+              <input id="tx-amount" type="number" step="0.01" min="0.01" required placeholder="0.00"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+
+            <div>
+              <label for="tx-category" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Categoria</label>
+              <select id="tx-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></select>
+            </div>
+
+            <div>
+              <label for="tx-date" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Data</label>
+              <input id="tx-date" type="date" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+
+            <div>
+              <label for="tx-description" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Descrição</label>
+              <input id="tx-description" type="text" placeholder="Ex.: Supermercado, Renda..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="space-y-1">
+              <label for="tx-file" class="block text-xs font-medium text-slate-600 dark:text-slate-300">Anexo de Fatura (PDF ou Imagem)</label>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="tx-file" type="file" accept="application/pdf,image/*"
+                  class="text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-950 dark:file:text-blue-300" />
+                <span id="tx-current-attachment-label" class="text-xs text-slate-500 dark:text-slate-400"></span>
+              </div>
+            </div>
+
+            <button id="tx-submit-btn" type="submit"
+              class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition self-start sm:self-end">
+              Guardar Transação
+            </button>
+          </div>
+        </form>
+
+        <!-- Filtros e Lista -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input id="tx-filter-search" type="text" placeholder="Pesquisar descrição..."
+              class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            <select id="tx-filter-type" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="all">Todos os tipos</option>
+              <option value="expense">Apenas Despesas</option>
+              <option value="income">Apenas Receitas</option>
+            </select>
+            <select id="tx-filter-category" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="all">Todas as categorias</option>
+            </select>
+            <input id="tx-filter-month" type="month"
+              class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <th class="py-3 px-2">Data</th>
+                  <th class="py-3 px-2">Descrição</th>
+                  <th class="py-3 px-2">Categoria</th>
+                  <th class="py-3 px-2">Anexo</th>
+                  <th class="py-3 px-2 text-right">Valor</th>
+                  <th class="py-3 px-2 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tx-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= MÓDULO 3: FATURAS A PAGAR ================= -->
+      <section id="view-bills" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Faturas a Pagar</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Acompanha vencimentos, alertas de proximidade, pagamentos e anexos no Storage.</p>
+        </div>
+
+        <form id="bill-form" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 id="bill-form-title" class="text-base font-semibold">Nova Fatura</h2>
+            <button id="bill-cancel-edit-btn" type="button" class="hidden text-xs text-slate-500 hover:underline">Cancelar edição</button>
+          </div>
+
+          <input id="bill-id" type="hidden" />
+          <input id="bill-existing-path" type="hidden" />
+          <input id="bill-existing-name" type="hidden" />
+          <input id="bill-existing-mime" type="hidden" />
+          <input id="bill-existing-size" type="hidden" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+            <div class="lg:col-span-2">
+              <label for="bill-name" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nome / Entidade</label>
+              <input id="bill-name" type="text" required placeholder="Ex.: Eletricidade, Água, Internet"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+
+            <div>
+              <label for="bill-amount" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Valor (€)</label>
+              <input id="bill-amount" type="number" step="0.01" min="0.01" required placeholder="0.00"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+
+            <div>
+              <label for="bill-due-date" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Vencimento</label>
+              <input id="bill-due-date" type="date" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+
+            <div>
+              <label for="bill-category" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Categoria</label>
+              <select id="bill-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></select>
+            </div>
+
+            <div>
+              <label for="bill-alert-days" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Alerta (dias antes)</label>
+              <input id="bill-alert-days" type="number" min="0" max="60" value="5"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="space-y-1">
+              <label for="bill-file" class="block text-xs font-medium text-slate-600 dark:text-slate-300">Anexo da Fatura (PDF ou Imagem)</label>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="bill-file" type="file" accept="application/pdf,image/*"
+                  class="text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-950 dark:file:text-blue-300" />
+                <span id="bill-current-attachment-label" class="text-xs text-slate-500 dark:text-slate-400"></span>
+              </div>
+            </div>
+
+            <button id="bill-submit-btn" type="submit"
+              class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition self-start sm:self-end">
+              Guardar Fatura
+            </button>
+          </div>
+        </form>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="text-base font-semibold">Lista de Faturas</h2>
+            <select id="bill-filter-status" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="all">Todas</option>
+              <option value="pending">Pendentes</option>
+              <option value="paid">Pagas</option>
+            </select>
+          </div>
+          <div id="bills-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- ================= MÓDULO 4: ORÇAMENTOS ================= -->
+      <section id="view-budgets" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Orçamentos Mensais</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Define limites por categoria de despesa e acompanha os gastos do mês.</p>
+          </div>
+          <input id="budget-month" type="month"
+            class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium self-start sm:self-auto" />
+        </div>
+
+        <form id="budget-form" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row gap-4 items-stretch sm:items-end">
+          <div class="flex-1">
+            <label for="budget-category" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Categoria de Despesa</label>
+            <select id="budget-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></select>
+          </div>
+          <div class="w-full sm:w-48">
+            <label for="budget-limit" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Limite Mensal (€)</label>
+            <input id="budget-limit" type="number" step="0.01" min="1" required placeholder="250.00"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+            Guardar Limite
+          </button>
+        </form>
+
+        <div id="budgets-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- ================= MÓDULO 5: METAS ================= -->
+      <section id="view-goals" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Metas Financeiras</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Cria objetivos de poupança e regista reforços ao longo do tempo.</p>
+        </div>
+
+        <form id="goal-form" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+          <div class="lg:col-span-2">
+            <label for="goal-name" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nome da Meta</label>
+            <input id="goal-name" type="text" required placeholder="Ex.: Fundo de Emergência, Férias"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label for="goal-target" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Objetivo (€)</label>
+            <input id="goal-target" type="number" step="0.01" min="1" required placeholder="5000.00"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label for="goal-current" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Já Poupado (€)</label>
+            <input id="goal-current" type="number" step="0.01" min="0" value="0"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="flex gap-2">
+            <div class="flex-1">
+              <label for="goal-date" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Data Alvo</label>
+              <input id="goal-date" type="date"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition self-end">
+              Criar
+            </button>
+          </div>
+        </form>
+
+        <div id="goals-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- ================= MÓDULO 6: CATEGORIAS ================= -->
+      <section id="view-categories" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Categorias</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Personaliza categorias de despesas e receitas, ícones, cores e ordem.</p>
+        </div>
+
+        <form id="category-form" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+          <div class="lg:col-span-2">
+            <label for="cat-name" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nome</label>
+            <input id="cat-name" type="text" required placeholder="Ex.: Saúde, Transportes, Salário"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label for="cat-type" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tipo</label>
+            <select id="cat-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="expense">Despesa</option>
+              <option value="income">Receita</option>
+            </select>
+          </div>
+          <div>
+            <label for="cat-icon" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Ícone (Emoji)</label>
+            <input id="cat-icon" type="text" maxlength="4" value="🏷️"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label for="cat-color" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Cor</label>
+            <input id="cat-color" type="color" value="#3b82f6"
+              class="w-full h-[38px] px-1 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 cursor-pointer" />
+          </div>
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+            Adicionar
+          </button>
+        </form>
+
+        <div id="categories-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- ================= MÓDULO 7: DEFINIÇÕES ================= -->
+      <section id="view-settings" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Definições</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Preferências visuais, otimização de PDFs/faturas e cópia de segurança JSON.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Aparência e Exportação PDF -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-semibold">Aparência e Otimização de PDF Único</h2>
+
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <div class="text-sm font-medium">Modo Escuro</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">Alterna entre tema claro e escuro</div>
+              </div>
+              <button id="toggle-theme-btn" type="button" class="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                Alternar
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <div class="text-sm font-medium">Compressão em PDF Único</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">Reduz dimensões/qualidade das imagens ao gerar PDF consolidado</div>
+              </div>
+              <input id="pref-compress-pdf" type="checkbox" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between py-2">
+              <div>
+                <div class="text-sm font-medium">Escala de Cinzentos no PDF Único</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">Mantém os valores legíveis ocupando menos espaço</div>
+              </div>
+              <input id="pref-grayscale-pdf" type="checkbox" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Backup e Restauro JSON -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-semibold">Cópia de Segurança JSON (Dados)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Exporta ou importa categorias, transações, faturas, orçamentos e metas no Supabase. Os ficheiros anexados ficam no bucket privado <code class="font-mono">invoices</code> do Supabase Storage.
+            </p>
+            <div class="flex flex-wrap gap-3 pt-2">
+              <button id="export-json-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold transition">
+                Exportar JSON
+              </button>
+              <label class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer transition">
+                <span>Importar JSON</span>
+                <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURAÇÃO SUPABASE — COLOCA AQUI OS TEUS DADOS DO PROJETO
+    // =========================================================================
+    // Vai a: Supabase > Project Settings > API
+    const SUPABASE_URL = 'https://O_TEU_PROJETO.supabase.co';
+    const SUPABASE_ANON_KEY = 'A_TUA_CHAVE_ANON_PUBLICA';
+    const INVOICES_BUCKET = 'invoices';
+
+    // Chaves leves no localStorage (apenas preferências de UI; nunca anexos grandes)
+    const PREF_KEYS = {
+      theme: 'financas_cloud_theme_v1',
+      compressPdf: 'financas_cloud_compress_pdf_v1',
+      grayscalePdf: 'financas_cloud_grayscale_pdf_v1',
+    };
+
+    // Categorias predefinidas usadas na primeira vez que uma conta nova inicia sessão
+    const DEFAULT_CATEGORIES = [
+      { id: 'cat-hab', name: 'Habitação', type: 'expense', icon: '🏠', color: '#ef4444', sort_order: 1 },
+      { id: 'cat-ali', name: 'Alimentação', type: 'expense', icon: '🛒', color: '#f97316', sort_order: 2 },
+      { id: 'cat-tra', name: 'Transportes', type: 'expense', icon: '🚗', color: '#eab308', sort_order: 3 },
+      { id: 'cat-sau', name: 'Saúde', type: 'expense', icon: '🩺', color: '#ec4899', sort_order: 4 },
+      { id: 'cat-uti', name: 'Contas e Serviços', type: 'expense', icon: '💡', color: '#8b5cf6', sort_order: 5 },
+      { id: 'cat-laz', name: 'Lazer', type: 'expense', icon: '🎬', color: '#06b6d4', sort_order: 6 },
+      { id: 'cat-sal', name: 'Salário', type: 'income', icon: '💼', color: '#10b981', sort_order: 7 },
+      { id: 'cat-ext', name: 'Rendimento Extra', type: 'income', icon: '✨', color: '#22c55e', sort_order: 8 },
+    ];
+
+    // Estado global em memória
+    const state = {
+      session: null,
+      user: null,
+      currentView: 'dashboard',
+      categories: [],
+      transactions: [],
+      bills: [],
+      budgets: [],
+      goals: [],
+      prefs: {
+        theme: localStorage.getItem(PREF_KEYS.theme) || 'light',
+        compressPdf: localStorage.getItem(PREF_KEYS.compressPdf) !== 'false',
+        grayscalePdf: localStorage.getItem(PREF_KEYS.grayscalePdf) === 'true',
+      },
+    };
+
+    let supabaseClient = null;
+    let cashflowChartInstance = null;
+    let categoryChartInstance = null;
+
+    // =========================================================================
+    // 2. UTILITÁRIOS DE FORMATAÇÃO, TEMA E NOTIFICAÇÕES
+    // =========================================================================
+    function isSupabaseConfigured() {
+      return (
+        typeof SUPABASE_URL === 'string' &&
+        typeof SUPABASE_ANON_KEY === 'string' &&
+        SUPABASE_URL.startsWith('https://') &&
+        !SUPABASE_URL.includes('O_TEU_PROJETO') &&
+        SUPABASE_ANON_KEY.length > 20 &&
+        !SUPABASE_ANON_KEY.includes('A_TUA_CHAVE')
+      );
+    }
+
+    function formatCurrency(value) {
+      const num = Number(value) || 0;
+      return new Intl.NumberFormat('pt-PT', {
+        style: 'currency',
+        currency: 'EUR',
+      }).format(num);
+    }
+
+    function formatDatePt(dateStr) {
+      if (!dateStr) return '—';
+      const parts = String(dateStr).split('-');
+      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      return dateStr;
+    }
+
+    function currentMonthKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}`;
+    }
+
+    function todayIsoDate() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function generateId(prefix = 'id') {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return `${prefix}-${window.crypto.randomUUID()}`;
+      }
+      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function sanitizeFileName(fileName) {
+      return String(fileName || 'fatura')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .replace(/_+/g, '_');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colorMap = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-600 text-white',
+        info: 'bg-slate-900 dark:bg-slate-800 text-white border border-slate-700',
+      };
+      toast.className = `${colorMap[type] || colorMap.info} px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-200`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 220);
+      }, 3600);
+    }
+
+    function openConfirmModal({ title = 'Confirmar', message = '', okText = 'Confirmar' }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        okBtn.textContent = okText;
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        function cleanup(result) {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        }
+
+        function onOk() { cleanup(true); }
+        function onCancel() { cleanup(false); }
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    function applyTheme() {
+      const root = document.documentElement;
+      if (state.prefs.theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+      localStorage.setItem(PREF_KEYS.theme, state.prefs.theme);
+    }
+
+    function setSyncStatus(label, isBusy = false) {
+      const desktopEl = document.getElementById('sync-status-text');
+      const mobileEl = document.getElementById('sync-indicator-mobile');
+      if (desktopEl) desktopEl.textContent = isBusy ? `A sincronizar: ${label}...` : label;
+      if (mobileEl) mobileEl.textContent = isBusy ? 'A sincronizar...' : label;
+    }
+
+    // =========================================================================
+    // 3. AUTENTICAÇÃO E CARREGAMENTO DE DADOS DO SUPABASE
+    // =========================================================================
+    async function initSupabase() {
+      applyTheme();
+      const warningEl = document.getElementById('auth-config-warning');
+
+      if (!isSupabaseConfigured()) {
+        warningEl.classList.remove('hidden');
+        document.getElementById('auth-screen').classList.remove('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        return;
+      }
+
+      warningEl.classList.add('hidden');
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error) {
+        console.error('Erro ao obter sessão:', error);
+      }
+
+      handleSessionChange(data?.session || null);
+
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        handleSessionChange(session);
+      });
+    }
+
+    async function handleSessionChange(session) {
+      state.session = session;
+      state.user = session?.user || null;
+
+      const authScreen = document.getElementById('auth-screen');
+      const appShell = document.getElementById('app-shell');
+
+      if (!state.user) {
+        authScreen.classList.remove('hidden');
+        appShell.classList.add('hidden');
+        return;
+      }
+
+      authScreen.classList.add('hidden');
+      appShell.classList.remove('hidden');
+      document.getElementById('user-email-badge').textContent = state.user.email || 'Conta ativa';
+
+      await loadAllCloudData();
+    }
+
+    async function seedDefaultCategoriesIfEmpty() {
+      if (state.categories.length > 0 || !state.user) return;
+
+      const rows = DEFAULT_CATEGORIES.map((cat) => ({
+        ...cat,
+        user_id: state.user.id,
+      }));
+
+      const { data, error } = await supabaseClient
+        .from('categories')
+        .upsert(rows, { onConflict: 'id' })
+        .select();
+
+      if (error) {
+        console.error('Erro ao criar categorias predefinidas:', error);
+        showToast('Não foi possível criar as categorias iniciais.', 'error');
+        return;
+      }
+      state.categories = data || rows;
+    }
+
+    async function loadAllCloudData() {
+      if (!supabaseClient || !state.user) return;
+      const loadingEl = document.getElementById('initial-loading');
+      loadingEl.classList.remove('hidden');
+      setSyncStatus('A carregar', true);
+
+      try {
+        const [catsRes, txRes, billsRes, budgetsRes, goalsRes] = await Promise.all([
+          supabaseClient.from('categories').select('*').order('sort_order', { ascending: true }).order('name', { ascending: true }),
+          supabaseClient.from('transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }),
+          supabaseClient.from('bills').select('*').order('due_date', { ascending: true }),
+          supabaseClient.from('budgets').select('*').order('month_key', { ascending: false }),
+          supabaseClient.from('goals').select('*').order('created_at', { ascending: false }),
+        ]);
+
+        if (catsRes.error) throw catsRes.error;
+        if (txRes.error) throw txRes.error;
+        if (billsRes.error) throw billsRes.error;
+        if (budgetsRes.error) throw budgetsRes.error;
+        if (goalsRes.error) throw goalsRes.error;
+
+        state.categories = catsRes.data || [];
+        state.transactions = txRes.data || [];
+        state.bills = billsRes.data || [];
+        state.budgets = budgetsRes.data || [];
+        state.goals = goalsRes.data || [];
+
+        await seedDefaultCategoriesIfEmpty();
+
+        setSyncStatus('Sincronizado', false);
+        renderAllViews();
+      } catch (err) {
+        console.error('Erro ao carregar dados do Supabase:', err);
+        setSyncStatus('Erro de ligação', false);
+        showToast(`Erro ao carregar dados: ${err.message || 'verifica as tabelas e políticas RLS'}`, 'error');
+      } finally {
+        loadingEl.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 4. STORAGE SUPABASE (BUCKET PRIVADO 'invoices')
+    // =========================================================================
+    async function uploadInvoiceFile(file, folder = 'transactions', recordId = '') {
+      if (!file) return null;
+      if (!state.user) throw new Error('Utilizador não autenticado.');
+
+      const safeName = sanitizeFileName(file.name);
+      const path = `${state.user.id}/${folder}/${recordId || generateId('doc')}_${safeName}`;
+
+      const { error } = await supabaseClient.storage
+        .from(INVOICES_BUCKET)
+        .upload(path, file, {
+          cacheControl: '3600',
+          upsert: true,
+          contentType: file.type || 'application/octet-stream',
+        });
+
+      if (error) {
+        throw new Error(`Falha no upload para o bucket "${INVOICES_BUCKET}": ${error.message}`);
+      }
+
+      return {
+        attachment_path: path,
+        attachment_name: file.name,
+        attachment_mime: file.type || 'application/octet-stream',
+        attachment_size: file.size || 0,
+      };
+    }
+
+    async function removeInvoiceFile(path) {
+      if (!path || !supabaseClient) return;
+      const { error } = await supabaseClient.storage.from(INVOICES_BUCKET).remove([path]);
+      if (error) {
+        console.warn('Aviso ao remover ficheiro do Storage:', error.message);
+      }
+    }
+
+    async function viewInvoiceFile(path, fileName = 'fatura') {
+      if (!path) {
+        showToast('Esta linha não tem anexo associado.', 'warning');
+        return;
+      }
+
+      try {
+        setSyncStatus('A abrir anexo', true);
+        const { data, error } = await supabaseClient.storage
+          .from(INVOICES_BUCKET)
+          .createSignedUrl(path, 120);
+
+        if (error || !data?.signedUrl) {
+          throw new Error(error?.message || 'Não foi possível gerar link temporário.');
+        }
+
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao abrir anexo (${fileName}): ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function downloadInvoiceBlob(path) {
+      const { data, error } = await supabaseClient.storage.from(INVOICES_BUCKET).download(path);
+      if (error || !data) {
+        throw new Error(error?.message || 'Erro ao descarregar ficheiro do Storage.');
+      }
+      return data;
+    }
+
+    // =========================================================================
+    // 5. NAVEGAÇÃO ENTRE MÓDULOS
+    // =========================================================================
+    function switchView(viewName) {
+      state.currentView = viewName;
+      const views = ['dashboard', 'transactions', 'bills', 'budgets', 'goals', 'categories', 'settings'];
+
+      views.forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== viewName);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.nav === viewName;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-xs transition text-left'
+          : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left';
+      });
+
+      // Fecha sidebar no mobile
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.add('hidden');
+
+      if (viewName === 'dashboard') renderDashboard();
+      if (viewName === 'transactions') renderTransactions();
+      if (viewName === 'bills') renderBills();
+      if (viewName === 'budgets') renderBudgets();
+      if (viewName === 'goals') renderGoals();
+      if (viewName === 'categories') renderCategories();
+      if (viewName === 'settings') renderSettings();
+    }
+
+    function renderAllViews() {
+      populateCategorySelects();
+      renderDashboard();
+      renderTransactions();
+      renderBills();
+      renderBudgets();
+      renderGoals();
+      renderCategories();
+      renderSettings();
+    }
+
+    function populateCategorySelects() {
+      const txType = document.getElementById('tx-type')?.value || 'expense';
+      const txCatSelect = document.getElementById('tx-category');
+      const txFilterCat = document.getElementById('tx-filter-category');
+      const billCatSelect = document.getElementById('bill-category');
+      const budgetCatSelect = document.getElementById('budget-category');
+
+      const filteredTxCats = state.categories.filter((c) => c.type === txType);
+      const expenseCats = state.categories.filter((c) => c.type === 'expense');
+
+      if (txCatSelect) {
+        const prev = txCatSelect.value;
+        txCatSelect.innerHTML = filteredTxCats.length
+          ? filteredTxCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon || '')} ${escapeHtml(c.name)}</option>`).join('')
+          : `<option value="">Sem categoria</option>`;
+        if (filteredTxCats.some((c) => c.id === prev)) txCatSelect.value = prev;
+      }
+
+      if (txFilterCat) {
+        const prevFilter = txFilterCat.value;
+        txFilterCat.innerHTML =
+          `<option value="all">Todas as categorias</option>` +
+          state.categories.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon || '')} ${escapeHtml(c.name)}</option>`).join('');
+        if ([...txFilterCat.options].some((o) => o.value === prevFilter)) txFilterCat.value = prevFilter;
+      }
+
+      if (billCatSelect) {
+        const prevBillCat = billCatSelect.value;
+        billCatSelect.innerHTML =
+          `<option value="">Sem categoria</option>` +
+          expenseCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon || '')} ${escapeHtml(c.name)}</option>`).join('');
+        if ([...billCatSelect.options].some((o) => o.value === prevBillCat)) billCatSelect.value = prevBillCat;
+      }
+
+      if (budgetCatSelect) {
+        const prevBudCat = budgetCatSelect.value;
+        budgetCatSelect.innerHTML = expenseCats.length
+          ? expenseCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon || '')} ${escapeHtml(c.name)}</option>`).join('')
+          : `<option value="">Cria uma categoria de despesa</option>`;
+        if ([...budgetCatSelect.options].some((o) => o.value === prevBudCat)) budgetCatSelect.value = prevBudCat;
+      }
+    }
+
+    function getCategoryById(id) {
+      return state.categories.find((c) => c.id === id) || null;
+    }
+
+    // =========================================================================
+    // 6. DASHBOARD E GRÁFICOS (CHART.JS)
+    // =========================================================================
+    function renderDashboard() {
+      const monthInput = document.getElementById('dashboard-month');
+      if (!monthInput.value) monthInput.value = currentMonthKey();
+      const selectedMonth = monthInput.value;
+
+      let totalIncomeAll = 0;
+      let totalExpenseAll = 0;
+      let monthIncome = 0;
+      let monthIncomeCount = 0;
+      let monthExpense = 0;
+      let monthExpenseCount = 0;
+
+      state.transactions.forEach((tx) => {
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'income') {
+          totalIncomeAll += amt;
+          if (String(tx.tx_date || '').startsWith(selectedMonth)) {
+            monthIncome += amt;
+            monthIncomeCount += 1;
+          }
+        } else {
+          totalExpenseAll += amt;
+          if (String(tx.tx_date || '').startsWith(selectedMonth)) {
+            monthExpense += amt;
+            monthExpenseCount += 1;
+          }
+        }
+      });
+
+      const pendingBills = state.bills.filter((b) => b.status !== 'paid');
+      const pendingBillsSum = pendingBills.reduce((acc, b) => acc + (Number(b.amount) || 0), 0);
+
+      document.getElementById('kpi-balance').textContent = formatCurrency(totalIncomeAll - totalExpenseAll);
+      document.getElementById('kpi-income').textContent = formatCurrency(monthIncome);
+      document.getElementById('kpi-income-count').textContent = `${monthIncomeCount} ${monthIncomeCount === 1 ? 'entrada' : 'entradas'}`;
+      document.getElementById('kpi-expense').textContent = formatCurrency(monthExpense);
+      document.getElementById('kpi-expense-count').textContent = `${monthExpenseCount} ${monthExpenseCount === 1 ? 'saída' : 'saídas'}`;
+      document.getElementById('kpi-pending-bills').textContent = formatCurrency(pendingBillsSum);
+      document.getElementById('kpi-pending-bills-count').textContent = `${pendingBills.length} ${pendingBills.length === 1 ? 'fatura por pagar' : 'faturas por pagar'}`;
+
+      renderDashboardCharts(selectedMonth);
+      renderDashboardLists();
+    }
+
+    function renderDashboardCharts(selectedMonth) {
+      const isDark = state.prefs.theme === 'dark';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)';
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+
+      // Últimos 6 meses a partir do mês selecionado
+      const [yStr, mStr] = selectedMonth.split('-');
+      const baseDate = new Date(Number(yStr), Number(mStr) - 1, 1);
+      const labels6M = [];
+      const keys6M = [];
+
+      for (let i = 5; i >= 0; i -= 1) {
+        const d = new Date(baseDate.getFullYear(), baseDate.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        keys6M.push(key);
+        labels6M.push(d.toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' }));
+      }
+
+      const incomeSeries = keys6M.map((key) =>
+        state.transactions
+          .filter((t) => t.type === 'income' && String(t.tx_date || '').startsWith(key))
+          .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+      );
+
+      const expenseSeries = keys6M.map((key) =>
+        state.transactions
+          .filter((t) => t.type === 'expense' && String(t.tx_date || '').startsWith(key))
+          .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+      );
+
+      const cashCtx = document.getElementById('cashflow-chart').getContext('2d');
+      if (cashflowChartInstance) cashflowChartInstance.destroy();
+      cashflowChartInstance = new Chart(cashCtx, {
+        type: 'bar',
+        data: {
+          labels: labels6M,
+          datasets: [
+            {
+              label: 'Receitas',
+              data: incomeSeries,
+              backgroundColor: '#10b981',
+              borderRadius: 6,
+            },
+            {
+              label: 'Despesas',
+              data: expenseSeries,
+              backgroundColor: '#ef4444',
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: textColor } } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { display: false } },
+            y: { ticks: { color: textColor }, grid: { color: gridColor } },
+          },
+        },
+      });
+
+      // Despesas por categoria no mês selecionado
+      const catTotals = new Map();
+      state.transactions
+        .filter((t) => t.type === 'expense' && String(t.tx_date || '').startsWith(selectedMonth))
+        .forEach((t) => {
+          const cat = getCategoryById(t.category_id);
+          const name = cat ? cat.name : 'Sem categoria';
+          const color = cat?.color || '#64748b';
+          const prev = catTotals.get(name) || { total: 0, color };
+          prev.total += Number(t.amount) || 0;
+          catTotals.set(name, prev);
+        });
+
+      const catLabels = [...catTotals.keys()];
+      const catValues = [...catTotals.values()].map((v) => v.total);
+      const catColors = [...catTotals.values()].map((v) => v.color);
+
+      const catCtx = document.getElementById('category-chart').getContext('2d');
+      if (categoryChartInstance) categoryChartInstance.destroy();
+      categoryChartInstance = new Chart(catCtx, {
+        type: 'doughnut',
+        data: {
+          labels: catLabels.length ? catLabels : ['Sem despesas no mês'],
+          datasets: [
+            {
+              data: catValues.length ? catValues : [1],
+              backgroundColor: catColors.length ? catColors : ['#cbd5e1'],
+              borderWidth: 0,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { color: textColor, boxWidth: 12 } },
+          },
+        },
+      });
+    }
+
+    function renderDashboardLists() {
+      const recentEl = document.getElementById('dashboard-recent-tx');
+      const recent = state.transactions.slice(0, 5);
+      if (!recent.length) {
+        recentEl.innerHTML = `<p class="py-6 text-center text-xs text-slate-400">Ainda não tens transações registadas.</p>`;
+      } else {
+        recentEl.innerHTML = recent
+          .map((tx) => {
+            const cat = getCategoryById(tx.category_id);
+            const isIncome = tx.type === 'income';
+            return `
+              <div class="py-2.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="font-medium truncate">${escapeHtml(tx.description || (cat ? cat.name : 'Transação'))}</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">${formatDatePt(tx.tx_date)} · ${escapeHtml(cat ? cat.name : 'Geral')}</div>
+                </div>
+                <div class="font-semibold whitespace-nowrap ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                  ${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      const billsEl = document.getElementById('dashboard-upcoming-bills');
+      const pending = state.bills.filter((b) => b.status !== 'paid').slice(0, 5);
+      if (!pending.length) {
+        billsEl.innerHTML = `<p class="py-6 text-center text-xs text-slate-400">Não tens faturas pendentes.</p>`;
+      } else {
+        billsEl.innerHTML = pending
+          .map((b) => `
+            <div class="py-2.5 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-medium truncate">${escapeHtml(b.name)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">Vence a ${formatDatePt(b.due_date)}</div>
+              </div>
+              <div class="font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">${formatCurrency(b.amount)}</div>
+            </div>
+          `)
+          .join('');
+      }
+    }
+
+    // =========================================================================
+    // 7. TRANSAÇÕES (CRUD + SUPABASE STORAGE + EXPORTAÇÃO PDF ÚNICO)
+    // =========================================================================
+    function resetTransactionForm() {
+      document.getElementById('tx-form').reset();
+      document.getElementById('tx-id').value = '';
+      document.getElementById('tx-existing-path').value = '';
+      document.getElementById('tx-existing-name').value = '';
+      document.getElementById('tx-existing-mime').value = '';
+      document.getElementById('tx-existing-size').value = '';
+      document.getElementById('tx-current-attachment-label').textContent = '';
+      document.getElementById('tx-date').value = todayIsoDate();
+      document.getElementById('tx-form-title').textContent = 'Nova Transação';
+      document.getElementById('tx-cancel-edit-btn').classList.add('hidden');
+      populateCategorySelects();
+    }
+
+    function startEditTransaction(id) {
+      const tx = state.transactions.find((t) => t.id === id);
+      if (!tx) return;
+
+      document.getElementById('tx-id').value = tx.id;
+      document.getElementById('tx-type').value = tx.type;
+      populateCategorySelects();
+      document.getElementById('tx-category').value = tx.category_id || '';
+      document.getElementById('tx-amount').value = tx.amount;
+      document.getElementById('tx-date').value = tx.tx_date;
+      document.getElementById('tx-description').value = tx.description || '';
+
+      document.getElementById('tx-existing-path').value = tx.attachment_path || '';
+      document.getElementById('tx-existing-name').value = tx.attachment_name || '';
+      document.getElementById('tx-existing-mime').value = tx.attachment_mime || '';
+      document.getElementById('tx-existing-size').value = tx.attachment_size || '';
+
+      document.getElementById('tx-current-attachment-label').textContent = tx.attachment_name
+        ? `Anexo atual: ${tx.attachment_name}`
+        : '';
+      document.getElementById('tx-form-title').textContent = 'Editar Transação';
+      document.getElementById('tx-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('tx-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function handleTransactionSubmit(e) {
+      e.preventDefault();
+      if (!state.user) return;
+
+      const submitBtn = document.getElementById('tx-submit-btn');
+      submitBtn.disabled = true;
+      setSyncStatus('A guardar transação', true);
+
+      try {
+        const existingId = document.getElementById('tx-id').value;
+        const recordId = existingId || generateId('tx');
+        const fileInput = document.getElementById('tx-file');
+        const selectedFile = fileInput.files?.[0] || null;
+
+        let attachmentMeta = {
+          attachment_path: document.getElementById('tx-existing-path').value || null,
+          attachment_name: document.getElementById('tx-existing-name').value || null,
+          attachment_mime: document.getElementById('tx-existing-mime').value || null,
+          attachment_size: Number(document.getElementById('tx-existing-size').value) || null,
+        };
+
+        if (selectedFile) {
+          if (attachmentMeta.attachment_path) {
+            await removeInvoiceFile(attachmentMeta.attachment_path);
+          }
+          attachmentMeta = await uploadInvoiceFile(selectedFile, 'transactions', recordId);
+        }
+
+        const payload = {
+          id: recordId,
+          user_id: state.user.id,
+          type: document.getElementById('tx-type').value,
+          amount: Number(document.getElementById('tx-amount').value),
+          category_id: document.getElementById('tx-category').value || null,
+          description: document.getElementById('tx-description').value.trim(),
+          tx_date: document.getElementById('tx-date').value,
+          ...attachmentMeta,
+        };
+
+        const { data, error } = await supabaseClient
+          .from('transactions')
+          .upsert(payload, { onConflict: 'id' })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const saved = data || payload;
+        const idx = state.transactions.findIndex((t) => t.id === saved.id);
+        if (idx >= 0) state.transactions[idx] = saved;
+        else state.transactions.unshift(saved);
+
+        state.transactions.sort((a, b) => String(b.tx_date).localeCompare(String(a.tx_date)));
+        resetTransactionForm();
+        renderTransactions();
+        renderDashboard();
+        showToast(existingId ? 'Transação atualizada.' : 'Transação guardada na nuvem.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao guardar transação: ${err.message}`, 'error');
+      } finally {
+        submitBtn.disabled = false;
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function deleteTransaction(id) {
+      const tx = state.transactions.find((t) => t.id === id);
+      if (!tx) return;
+
+      const confirmed = await openConfirmModal({
+        title: 'Eliminar transação',
+        message: `Tens a certeza de que queres eliminar "${tx.description || 'esta transação'}"? O anexo associado também será removido do Storage.`,
+        okText: 'Eliminar',
+      });
+      if (!confirmed) return;
+
+      try {
+        setSyncStatus('A eliminar', true);
+        if (tx.attachment_path) {
+          await removeInvoiceFile(tx.attachment_path);
+        }
+        const { error } = await supabaseClient.from('transactions').delete().eq('id', id);
+        if (error) throw error;
+
+        state.transactions = state.transactions.filter((t) => t.id !== id);
+        renderTransactions();
+        renderDashboard();
+        showToast('Transação eliminada.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao eliminar: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function detachTransactionAttachment(id) {
+      const tx = state.transactions.find((t) => t.id === id);
+      if (!tx || !tx.attachment_path) return;
+
+      const confirmed = await openConfirmModal({
+        title: 'Remover anexo',
+        message: `Remover o ficheiro "${tx.attachment_name || 'anexo'}" desta transação?`,
+        okText: 'Remover anexo',
+      });
+      if (!confirmed) return;
+
+      try {
+        setSyncStatus('A remover anexo', true);
+        await removeInvoiceFile(tx.attachment_path);
+
+        const { error } = await supabaseClient
+          .from('transactions')
+          .update({
+            attachment_path: null,
+            attachment_name: null,
+            attachment_mime: null,
+            attachment_size: null,
+          })
+          .eq('id', id);
+
+        if (error) throw error;
+
+        tx.attachment_path = null;
+        tx.attachment_name = null;
+        tx.attachment_mime = null;
+        tx.attachment_size = null;
+
+        renderTransactions();
+        showToast('Anexo removido.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao remover anexo: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    function getFilteredTransactions() {
+      const search = (document.getElementById('tx-filter-search')?.value || '').toLowerCase().trim();
+      const typeFilter = document.getElementById('tx-filter-type')?.value || 'all';
+      const catFilter = document.getElementById('tx-filter-category')?.value || 'all';
+      const monthFilter = document.getElementById('tx-filter-month')?.value || '';
+
+      return state.transactions.filter((tx) => {
+        if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
+        if (catFilter !== 'all' && tx.category_id !== catFilter) return false;
+        if (monthFilter && !String(tx.tx_date || '').startsWith(monthFilter)) return false;
+        if (search) {
+          const catName = (getCategoryById(tx.category_id)?.name || '').toLowerCase();
+          const desc = String(tx.description || '').toLowerCase();
+          if (!desc.includes(search) && !catName.includes(search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTransactions() {
+      const tbody = document.getElementById('tx-table-body');
+      const rows = getFilteredTransactions();
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Nenhuma transação encontrada com os filtros atuais.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map((tx) => {
+          const cat = getCategoryById(tx.category_id);
+          const isIncome = tx.type === 'income';
+          const hasAttachment = Boolean(tx.attachment_path);
+
+          const attachmentCell = hasAttachment
+            ? `
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="viewInvoiceFile('${escapeHtml(tx.attachment_path)}', '${escapeHtml(tx.attachment_name || 'fatura')}')"
+                  class="px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 text-xs font-medium hover:underline">
+                  Ver
+                </button>
+                <button type="button" onclick="detachTransactionAttachment('${escapeHtml(tx.id)}')"
+                  class="px-2 py-1 rounded-lg text-rose-600 dark:text-rose-400 text-xs hover:bg-rose-50 dark:hover:bg-rose-950/40" title="Remover anexo">
+                  ×
+                </button>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[110px]">${escapeHtml(tx.attachment_name || 'Ficheiro')}</span>
+              </div>
+            `
+            : `<span class="text-xs text-slate-400">—</span>`;
+
+          return `
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="py-3 px-2 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">${formatDatePt(tx.tx_date)}</td>
+              <td class="py-3 px-2 font-medium">${escapeHtml(tx.description || 'Sem descrição')}</td>
+              <td class="py-3 px-2 whitespace-nowrap text-xs">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                  <span>${escapeHtml(cat?.icon || '🏷️')}</span>
+                  <span>${escapeHtml(cat?.name || 'Geral')}</span>
+                </span>
+              </td>
+              <td class="py-3 px-2">${attachmentCell}</td>
+              <td class="py-3 px-2 text-right whitespace-nowrap font-semibold ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                ${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}
+              </td>
+              <td class="py-3 px-2 text-right whitespace-nowrap">
+                <button type="button" onclick="startEditTransaction('${escapeHtml(tx.id)}')" class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline mr-2">Editar</button>
+                <button type="button" onclick="deleteTransaction('${escapeHtml(tx.id)}')" class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">Apagar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    // Exportação consolidada em PDF único usando pdf-lib + otimização de imagem
+    async function optimizeImageBlobForPdf(blob, { compress = true, grayscale = false } = {}) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          const maxDim = compress ? 1400 : 2200;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (grayscale) {
+            ctx.filter = 'grayscale(100%) contrast(1.08)';
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const quality = compress ? 0.68 : 0.9;
+          canvas.toBlob(
+            (outBlob) => {
+              if (!outBlob) reject(new Error('Falha ao converter imagem no canvas.'));
+              else resolve(outBlob);
+            },
+            'image/jpeg',
+            quality
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Falha ao carregar imagem para otimização.'));
+        };
+        img.src = url;
+      });
+    }
+
+    async function handleExportConsolidatedPdf() {
+      const filtered = getFilteredTransactions().filter((t) => Boolean(t.attachment_path));
+      if (!filtered.length) {
+        showToast('Nenhuma transação filtrada tem anexo no Storage para exportar.', 'warning');
+        return;
+      }
+
+      if (!window.PDFLib) {
+        showToast('Biblioteca pdf-lib não carregada.', 'error');
+        return;
+      }
+
+      try {
+        setSyncStatus('A gerar PDF único', true);
+        const { PDFDocument } = window.PDFLib;
+        const mergedPdf = await PDFDocument.create();
+
+        for (const tx of filtered) {
+          const blob = await downloadInvoiceBlob(tx.attachment_path);
+          const mime = (tx.attachment_mime || blob.type || '').toLowerCase();
+
+          if (mime.includes('pdf') || String(tx.attachment_name || '').toLowerCase().endsWith('.pdf')) {
+            const arrayBuffer = await blob.arrayBuffer();
+            const donorPdf = await PDFDocument.load(arrayBuffer);
+            const copiedPages = await mergedPdf.copyPages(donorPdf, donorPdf.getPageIndices());
+            copiedPages.forEach((p) => mergedPdf.addPage(p));
+          } else {
+            const optBlob = await optimizeImageBlobForPdf(blob, {
+              compress: state.prefs.compressPdf,
+              grayscale: state.prefs.grayscalePdf,
+            });
+            const jpgBytes = new Uint8Array(await optBlob.arrayBuffer());
+            const jpgImage = await mergedPdf.embedJpg(jpgBytes);
+            const page = mergedPdf.addPage([595.28, 841.89]); // A4 em pontos
+            const margin = 36;
+            const maxW = page.getWidth() - margin * 2;
+            const maxH = page.getHeight() - margin * 2;
+            const scale = Math.min(maxW / jpgImage.width, maxH / jpgImage.height, 1);
+            const drawW = jpgImage.width * scale;
+            const drawH = jpgImage.height * scale;
+            page.drawImage(jpgImage, {
+              x: (page.getWidth() - drawW) / 2,
+              y: (page.getHeight() - drawH) / 2,
+              width: drawW,
+              height: drawH,
+            });
+          }
+        }
+
+        const pdfBytes = await mergedPdf.save();
+        const outBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const downloadUrl = URL.createObjectURL(outBlob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `faturas-consolidadas-${todayIsoDate()}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+
+        showToast(`PDF único gerado com ${filtered.length} documento(s).`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao gerar PDF único: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    // =========================================================================
+    // 8. FATURAS A PAGAR (BILLS)
+    // =========================================================================
+    function resetBillForm() {
+      document.getElementById('bill-form').reset();
+      document.getElementById('bill-id').value = '';
+      document.getElementById('bill-existing-path').value = '';
+      document.getElementById('bill-existing-name').value = '';
+      document.getElementById('bill-existing-mime').value = '';
+      document.getElementById('bill-existing-size').value = '';
+      document.getElementById('bill-current-attachment-label').textContent = '';
+      document.getElementById('bill-due-date').value = todayIsoDate();
+      document.getElementById('bill-alert-days').value = '5';
+      document.getElementById('bill-form-title').textContent = 'Nova Fatura';
+      document.getElementById('bill-cancel-edit-btn').classList.add('hidden');
+      populateCategorySelects();
+    }
+
+    function startEditBill(id) {
+      const bill = state.bills.find((b) => b.id === id);
+      if (!bill) return;
+
+      document.getElementById('bill-id').value = bill.id;
+      document.getElementById('bill-name').value = bill.name;
+      document.getElementById('bill-amount').value = bill.amount;
+      document.getElementById('bill-due-date').value = bill.due_date;
+      populateCategorySelects();
+      document.getElementById('bill-category').value = bill.category_id || '';
+      document.getElementById('bill-alert-days').value = bill.alert_days ?? 5;
+
+      document.getElementById('bill-existing-path').value = bill.attachment_path || '';
+      document.getElementById('bill-existing-name').value = bill.attachment_name || '';
+      document.getElementById('bill-existing-mime').value = bill.attachment_mime || '';
+      document.getElementById('bill-existing-size').value = bill.attachment_size || '';
+      document.getElementById('bill-current-attachment-label').textContent = bill.attachment_name
+        ? `Anexo atual: ${bill.attachment_name}`
+        : '';
+
+      document.getElementById('bill-form-title').textContent = 'Editar Fatura';
+      document.getElementById('bill-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('bill-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function handleBillSubmit(e) {
+      e.preventDefault();
+      if (!state.user) return;
+
+      const btn = document.getElementById('bill-submit-btn');
+      btn.disabled = true;
+      setSyncStatus('A guardar fatura', true);
+
+      try {
+        const existingId = document.getElementById('bill-id').value;
+        const existingBill = state.bills.find((b) => b.id === existingId);
+        const recordId = existingId || generateId('bill');
+        const selectedFile = document.getElementById('bill-file').files?.[0] || null;
+
+        let attachmentMeta = {
+          attachment_path: document.getElementById('bill-existing-path').value || null,
+          attachment_name: document.getElementById('bill-existing-name').value || null,
+          attachment_mime: document.getElementById('bill-existing-mime').value || null,
+          attachment_size: Number(document.getElementById('bill-existing-size').value) || null,
+        };
+
+        if (selectedFile) {
+          if (attachmentMeta.attachment_path) {
+            await removeInvoiceFile(attachmentMeta.attachment_path);
+          }
+          attachmentMeta = await uploadInvoiceFile(selectedFile, 'bills', recordId);
+        }
+
+        const payload = {
+          id: recordId,
+          user_id: state.user.id,
+          name: document.getElementById('bill-name').value.trim(),
+          amount: Number(document.getElementById('bill-amount').value),
+          due_date: document.getElementById('bill-due-date').value,
+          category_id: document.getElementById('bill-category').value || null,
+          alert_days: Number(document.getElementById('bill-alert-days').value) || 5,
+          status: existingBill?.status || 'pending',
+          ...attachmentMeta,
+        };
+
+        const { data, error } = await supabaseClient
+          .from('bills')
+          .upsert(payload, { onConflict: 'id' })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const saved = data || payload;
+        const idx = state.bills.findIndex((b) => b.id === saved.id);
+        if (idx >= 0) state.bills[idx] = saved;
+        else state.bills.unshift(saved);
+
+        state.bills.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+        resetBillForm();
+        renderBills();
+        renderDashboard();
+        showToast('Fatura guardada.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao guardar fatura: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function toggleBillStatus(id) {
+      const bill = state.bills.find((b) => b.id === id);
+      if (!bill) return;
+
+      const nextStatus = bill.status === 'paid' ? 'pending' : 'paid';
+      try {
+        setSyncStatus('A atualizar fatura', true);
+        const { error } = await supabaseClient.from('bills').update({ status: nextStatus }).eq('id', id);
+        if (error) throw error;
+        bill.status = nextStatus;
+        renderBills();
+        renderDashboard();
+        showToast(nextStatus === 'paid' ? 'Fatura marcada como paga.' : 'Fatura marcada como pendente.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao atualizar estado: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function deleteBill(id) {
+      const bill = state.bills.find((b) => b.id === id);
+      if (!bill) return;
+
+      const confirmed = await openConfirmModal({
+        title: 'Eliminar fatura',
+        message: `Eliminar a fatura "${bill.name}" e o respetivo anexo (se existir)?`,
+        okText: 'Eliminar',
+      });
+      if (!confirmed) return;
+
+      try {
+        setSyncStatus('A eliminar fatura', true);
+        if (bill.attachment_path) {
+          await removeInvoiceFile(bill.attachment_path);
+        }
+        const { error } = await supabaseClient.from('bills').delete().eq('id', id);
+        if (error) throw error;
+        state.bills = state.bills.filter((b) => b.id !== id);
+        renderBills();
+        renderDashboard();
+        showToast('Fatura eliminada.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao eliminar fatura: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    function renderBills() {
+      const container = document.getElementById('bills-list');
+      const statusFilter = document.getElementById('bill-filter-status')?.value || 'all';
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const list = state.bills.filter((b) => statusFilter === 'all' || b.status === statusFilter);
+
+      if (!list.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full py-6 text-center">Nenhuma fatura nesta visualização.</p>`;
+        return;
+      }
+
+      container.innerHTML = list
+        .map((bill) => {
+          const cat = getCategoryById(bill.category_id);
+          const due = new Date(`${bill.due_date}T00:00:00`);
+          const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+          const isPaid = bill.status === 'paid';
+          const isAlert = !isPaid && diffDays <= (Number(bill.alert_days) || 5);
+
+          const badge = isPaid
+            ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paga</span>`
+            : diffDays < 0
+              ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Vencida há ${Math.abs(diffDays)}d</span>`
+              : isAlert
+                ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Vence em ${diffDays}d</span>`
+                : `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Pendente</span>`;
+
+          return `
+            <div class="border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-base">${escapeHtml(bill.name)}</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Vencimento: ${formatDatePt(bill.due_date)} · ${escapeHtml(cat?.name || 'Sem categoria')}
+                  </div>
+                </div>
+                ${badge}
+              </div>
+
+              <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <div class="text-lg font-bold">${formatCurrency(bill.amount)}</div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  ${
+                    bill.attachment_path
+                      ? `<button type="button" onclick="viewInvoiceFile('${escapeHtml(bill.attachment_path)}', '${escapeHtml(bill.attachment_name || 'fatura')}')" class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-medium">Ver Fatura</button>`
+                      : ''
+                  }
+                  <button type="button" onclick="toggleBillStatus('${escapeHtml(bill.id)}')" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
+                    ${isPaid ? 'Reabrir' : 'Marcar Paga'}
+                  </button>
+                  <button type="button" onclick="startEditBill('${escapeHtml(bill.id)}')" class="text-blue-600 dark:text-blue-400 font-medium hover:underline">Editar</button>
+                  <button type="button" onclick="deleteBill('${escapeHtml(bill.id)}')" class="text-rose-600 dark:text-rose-400 font-medium hover:underline">Apagar</button>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // 9. ORÇAMENTOS (BUDGETS)
+    // =========================================================================
+    async function handleBudgetSubmit(e) {
+      e.preventDefault();
+      if (!state.user) return;
+
+      const monthInput = document.getElementById('budget-month');
+      if (!monthInput.value) monthInput.value = currentMonthKey();
+
+      const catId = document.getElementById('budget-category').value;
+      const limitAmount = Number(document.getElementById('budget-limit').value);
+      const monthKey = monthInput.value;
+
+      if (!catId || limitAmount <= 0) return;
+
+      const existing = state.budgets.find((b) => b.category_id === catId && b.month_key === monthKey);
+      const payload = {
+        id: existing?.id || generateId('bud'),
+        user_id: state.user.id,
+        category_id: catId,
+        month_key: monthKey,
+        limit_amount: limitAmount,
+      };
+
+      try {
+        setSyncStatus('A guardar orçamento', true);
+        const { data, error } = await supabaseClient
+          .from('budgets')
+          .upsert(payload, { onConflict: 'user_id,category_id,month_key' })
+          .select()
+          .single();
+
+        if (error) throw error;
+        const saved = data || payload;
+        const idx = state.budgets.findIndex((b) => b.id === saved.id);
+        if (idx >= 0) state.budgets[idx] = saved;
+        else state.budgets.unshift(saved);
+
+        document.getElementById('budget-limit').value = '';
+        renderBudgets();
+        showToast('Orçamento guardado.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao guardar orçamento: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function deleteBudget(id) {
+      try {
+        setSyncStatus('A remover orçamento', true);
+        const { error } = await supabaseClient.from('budgets').delete().eq('id', id);
+        if (error) throw error;
+        state.budgets = state.budgets.filter((b) => b.id !== id);
+        renderBudgets();
+        showToast('Orçamento removido.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao remover orçamento: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    function renderBudgets() {
+      const monthInput = document.getElementById('budget-month');
+      if (!monthInput.value) monthInput.value = currentMonthKey();
+      const monthKey = monthInput.value;
+      const container = document.getElementById('budgets-list');
+
+      const monthBudgets = state.budgets.filter((b) => b.month_key === monthKey);
+      if (!monthBudgets.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full py-6 text-center">Sem orçamentos definidos para ${escapeHtml(monthKey)}.</p>`;
+        return;
+      }
+
+      container.innerHTML = monthBudgets
+        .map((bud) => {
+          const cat = getCategoryById(bud.category_id);
+          const spent = state.transactions
+            .filter((t) => t.type === 'expense' && t.category_id === bud.category_id && String(t.tx_date || '').startsWith(monthKey))
+            .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+          const limit = Number(bud.limit_amount) || 1;
+          const pct = Math.min(100, Math.round((spent / limit) * 100));
+          const over = spent > limit;
+          const barColor = over ? 'bg-rose-600' : pct >= 80 ? 'bg-amber-500' : 'bg-blue-600';
+
+          return `
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-semibold flex items-center gap-2">
+                  <span>${escapeHtml(cat?.icon || '🏷️')}</span>
+                  <span>${escapeHtml(cat?.name || 'Categoria')}</span>
+                </div>
+                <button type="button" onclick="deleteBudget('${escapeHtml(bud.id)}')" class="text-xs text-rose-600 dark:text-rose-400 hover:underline">Remover</button>
+              </div>
+
+              <div class="flex items-baseline justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>Gasto: <strong class="text-slate-900 dark:text-white">${formatCurrency(spent)}</strong></span>
+                <span>Limite: <strong class="text-slate-900 dark:text-white">${formatCurrency(limit)}</strong> (${pct}%)</span>
+              </div>
+
+              <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // 10. METAS FINANCEIRAS (GOALS)
+    // =========================================================================
+    async function handleGoalSubmit(e) {
+      e.preventDefault();
+      if (!state.user) return;
+
+      const payload = {
+        id: generateId('goal'),
+        user_id: state.user.id,
+        name: document.getElementById('goal-name').value.trim(),
+        target_amount: Number(document.getElementById('goal-target').value),
+        current_amount: Number(document.getElementById('goal-current').value) || 0,
+        target_date: document.getElementById('goal-date').value || null,
+      };
+
+      try {
+        setSyncStatus('A guardar meta', true);
+        const { data, error } = await supabaseClient.from('goals').insert(payload).select().single();
+        if (error) throw error;
+        state.goals.unshift(data || payload);
+        document.getElementById('goal-form').reset();
+        document.getElementById('goal-current').value = '0';
+        renderGoals();
+        showToast('Meta criada.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao criar meta: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function addGoalContribution(id, delta = 50) {
+      const goal = state.goals.find((g) => g.id === id);
+      if (!goal) return;
+      const nextAmount = Math.max(0, (Number(goal.current_amount) || 0) + delta);
+
+      try {
+        setSyncStatus('A atualizar meta', true);
+        const { error } = await supabaseClient.from('goals').update({ current_amount: nextAmount }).eq('id', id);
+        if (error) throw error;
+        goal.current_amount = nextAmount;
+        renderGoals();
+        showToast(`Meta atualizada para ${formatCurrency(nextAmount)}.`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao atualizar meta: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function deleteGoal(id) {
+      const confirmed = await openConfirmModal({
+        title: 'Eliminar meta',
+        message: 'Queres remover esta meta financeira?',
+        okText: 'Eliminar',
+      });
+      if (!confirmed) return;
+
+      try {
+        setSyncStatus('A remover meta', true);
+        const { error } = await supabaseClient.from('goals').delete().eq('id', id);
+        if (error) throw error;
+        state.goals = state.goals.filter((g) => g.id !== id);
+        renderGoals();
+        showToast('Meta removida.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao remover meta: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    function renderGoals() {
+      const container = document.getElementById('goals-list');
+      if (!state.goals.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full py-6 text-center">Ainda não criaste metas financeiras.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.goals
+        .map((g) => {
+          const target = Number(g.target_amount) || 1;
+          const current = Number(g.current_amount) || 0;
+          const pct = Math.min(100, Math.round((current / target) * 100));
+
+          return `
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-base">${escapeHtml(g.name)}</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">
+                    ${g.target_date ? `Data alvo: ${formatDatePt(g.target_date)}` : 'Sem data limite'}
+                  </div>
+                </div>
+                <button type="button" onclick="deleteGoal('${escapeHtml(g.id)}')" class="text-xs text-rose-600 dark:text-rose-400 hover:underline">Apagar</button>
+              </div>
+
+              <div class="flex items-baseline justify-between text-xs">
+                <span>Poupado: <strong class="text-emerald-600 dark:text-emerald-400">${formatCurrency(current)}</strong></span>
+                <span>Objetivo: <strong>${formatCurrency(target)}</strong> (${pct}%)</span>
+              </div>
+
+              <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="bg-emerald-500 h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <button type="button" onclick="addGoalContribution('${escapeHtml(g.id)}', 50)" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition">
+                  +50,00 €
+                </button>
+                <button type="button" onclick="addGoalContribution('${escapeHtml(g.id)}', 200)" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition">
+                  +200,00 €
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // 11. CATEGORIAS
+    // =========================================================================
+    async function handleCategorySubmit(e) {
+      e.preventDefault();
+      if (!state.user) return;
+
+      const maxOrder = state.categories.reduce((m, c) => Math.max(m, Number(c.sort_order) || 0), 0);
+      const payload = {
+        id: generateId('cat'),
+        user_id: state.user.id,
+        name: document.getElementById('cat-name').value.trim(),
+        type: document.getElementById('cat-type').value,
+        icon: document.getElementById('cat-icon').value.trim() || '🏷️',
+        color: document.getElementById('cat-color').value || '#3b82f6',
+        sort_order: maxOrder + 1,
+      };
+
+      try {
+        setSyncStatus('A guardar categoria', true);
+        const { data, error } = await supabaseClient.from('categories').insert(payload).select().single();
+        if (error) throw error;
+        state.categories.push(data || payload);
+        document.getElementById('category-form').reset();
+        document.getElementById('cat-icon').value = '🏷️';
+        renderCategories();
+        populateCategorySelects();
+        showToast('Categoria adicionada.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao criar categoria: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function moveCategory(id, direction) {
+      const idx = state.categories.findIndex((c) => c.id === id);
+      const swapIdx = idx + direction;
+      if (idx < 0 || swapIdx < 0 || swapIdx >= state.categories.length) return;
+
+      const a = state.categories[idx];
+      const b = state.categories[swapIdx];
+      const tempOrder = a.sort_order;
+      a.sort_order = b.sort_order;
+      b.sort_order = tempOrder;
+
+      try {
+        setSyncStatus('A reordenar', true);
+        await Promise.all([
+          supabaseClient.from('categories').update({ sort_order: a.sort_order }).eq('id', a.id),
+          supabaseClient.from('categories').update({ sort_order: b.sort_order }).eq('id', b.id),
+        ]);
+        state.categories.sort((x, y) => (Number(x.sort_order) || 0) - (Number(y.sort_order) || 0));
+        renderCategories();
+        populateCategorySelects();
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao reordenar: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    async function deleteCategory(id) {
+      const confirmed = await openConfirmModal({
+        title: 'Eliminar categoria',
+        message: 'Queres apagar esta categoria? As transações associadas ficarão sem categoria.',
+        okText: 'Apagar',
+      });
+      if (!confirmed) return;
+
+      try {
+        setSyncStatus('A apagar categoria', true);
+        const { error } = await supabaseClient.from('categories').delete().eq('id', id);
+        if (error) throw error;
+        state.categories = state.categories.filter((c) => c.id !== id);
+        renderCategories();
+        populateCategorySelects();
+        showToast('Categoria removida.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao remover categoria: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    function renderCategories() {
+      const container = document.getElementById('categories-list');
+      if (!state.categories.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full py-6 text-center">Sem categorias configuradas.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.categories
+        .map((c, index) => `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg" style="background-color: ${escapeHtml(c.color || '#3b82f6')}20">
+                ${escapeHtml(c.icon || '🏷️')}
+              </span>
+              <div class="min-w-0">
+                <div class="font-semibold text-sm truncate">${escapeHtml(c.name)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">${c.type === 'income' ? 'Receita' : 'Despesa'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs">
+              <button type="button" onclick="moveCategory('${escapeHtml(c.id)}', -1)" ${index === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30">↑</button>
+              <button type="button" onclick="moveCategory('${escapeHtml(c.id)}', 1)" ${index === state.categories.length - 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30">↓</button>
+              <button type="button" onclick="deleteCategory('${escapeHtml(c.id)}')" class="px-2 py-1 text-rose-600 dark:text-rose-400 hover:underline">Apagar</button>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    // =========================================================================
+    // 12. DEFINIÇÕES E BACKUP/RESTAURO JSON
+    // =========================================================================
+    function renderSettings() {
+      document.getElementById('pref-compress-pdf').checked = Boolean(state.prefs.compressPdf);
+      document.getElementById('pref-grayscale-pdf').checked = Boolean(state.prefs.grayscalePdf);
+    }
+
+    function exportBackupJson() {
+      const dump = {
+        exported_at: new Date().toISOString(),
+        categories: state.categories,
+        transactions: state.transactions,
+        bills: state.bills,
+        budgets: state.budgets,
+        goals: state.goals,
+      };
+      const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `financas-backup-${todayIsoDate()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast('Backup JSON exportado.', 'success');
+    }
+
+    async function importBackupJson(file) {
+      if (!file || !state.user) return;
+      try {
+        setSyncStatus('A importar JSON', true);
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+
+        const attachUser = (arr) =>
+          Array.isArray(arr)
+            ? arr.map((item) => ({
+                ...item,
+                user_id: state.user.id,
+              }))
+            : [];
+
+        const cats = attachUser(parsed.categories);
+        const txs = attachUser(parsed.transactions);
+        const bills = attachUser(parsed.bills);
+        const budgets = attachUser(parsed.budgets);
+        const goals = attachUser(parsed.goals);
+
+        if (cats.length) await supabaseClient.from('categories').upsert(cats, { onConflict: 'id' });
+        if (txs.length) await supabaseClient.from('transactions').upsert(txs, { onConflict: 'id' });
+        if (bills.length) await supabaseClient.from('bills').upsert(bills, { onConflict: 'id' });
+        if (budgets.length) await supabaseClient.from('budgets').upsert(budgets, { onConflict: 'user_id,category_id,month_key' });
+        if (goals.length) await supabaseClient.from('goals').upsert(goals, { onConflict: 'id' });
+
+        await loadAllCloudData();
+        showToast('Backup JSON importado com sucesso.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Erro ao importar JSON: ${err.message}`, 'error');
+      } finally {
+        setSyncStatus('Sincronizado', false);
+      }
+    }
+
+    // =========================================================================
+    // 13. EVENT LISTENERS E INICIALIZAÇÃO
+    // =========================================================================
+    function bindEvents() {
+      // Login e Logout
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById('login-error');
+        const btn = document.getElementById('login-submit-btn');
+        errEl.classList.add('hidden');
+
+        if (!isSupabaseConfigured() || !supabaseClient) {
+          errEl.textContent = 'Configura primeiro SUPABASE_URL e SUPABASE_ANON_KEY no código.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'A entrar...';
+        try {
+          const email = document.getElementById('login-email').value.trim();
+          const password = document.getElementById('login-password').value;
+          const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+        } catch (err) {
+          errEl.textContent = err.message || 'Credenciais inválidas.';
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Entrar';
+        }
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', async () => {
+        if (supabaseClient) {
+          await supabaseClient.auth.signOut();
+        }
+        showToast('Sessão terminada.', 'info');
+      });
+
+      document.getElementById('auth-theme-btn').addEventListener('click', () => {
+        state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+      });
+
+      document.getElementById('refresh-data-btn').addEventListener('click', () => loadAllCloudData());
+
+      // Navegação lateral e mobile
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchView(btn.dataset.nav));
+      });
+      document.querySelectorAll('[data-goto]').forEach((btn) => {
+        btn.addEventListener('click', () => switchView(btn.dataset.goto));
+      });
+
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      });
+      document.getElementById('close-sidebar-btn').addEventListener('click', () => {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      });
+      backdrop.addEventListener('click', () => {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      });
+
+      // Dashboard
+      document.getElementById('dashboard-month').addEventListener('change', () => renderDashboard());
+
+      // Transações
+      document.getElementById('tx-type').addEventListener('change', () => populateCategorySelects());
+      document.getElementById('tx-form').addEventListener('submit', handleTransactionSubmit);
+      document.getElementById('tx-cancel-edit-btn').addEventListener('click', resetTransactionForm);
+      document.getElementById('tx-filter-search').addEventListener('input', renderTransactions);
+      document.getElementById('tx-filter-type').addEventListener('change', renderTransactions);
+      document.getElementById('tx-filter-category').addEventListener('change', renderTransactions);
+      document.getElementById('tx-filter-month').addEventListener('change', renderTransactions);
+      document.getElementById('export-tx-pdf-btn').addEventListener('click', handleExportConsolidatedPdf);
+
+      // Faturas
+      document.getElementById('bill-form').addEventListener('submit', handleBillSubmit);
+      document.getElementById('bill-cancel-edit-btn').addEventListener('click', resetBillForm);
+      document.getElementById('bill-filter-status').addEventListener('change', renderBills);
+
+      // Orçamentos
+      document.getElementById('budget-form').addEventListener('submit', handleBudgetSubmit);
+      document.getElementById('budget-month').addEventListener('change', renderBudgets);
+
+      // Metas
+      document.getElementById('goal-form').addEventListener('submit', handleGoalSubmit);
+
+      // Categorias
+      document.getElementById('category-form').addEventListener('submit', handleCategorySubmit);
+
+      // Definições
+      document.getElementById('toggle-theme-btn').addEventListener('click', () => {
+        state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+        if (state.currentView === 'dashboard') renderDashboard();
+      });
+
+      document.getElementById('pref-compress-pdf').addEventListener('change', (e) => {
+        state.prefs.compressPdf = e.target.checked;
+        localStorage.setItem(PREF_KEYS.compressPdf, String(state.prefs.compressPdf));
+      });
+
+      document.getElementById('pref-grayscale-pdf').addEventListener('change', (e) => {
+        state.prefs.grayscalePdf = e.target.checked;
+        localStorage.setItem(PREF_KEYS.grayscalePdf, String(state.prefs.grayscalePdf));
+      });
+
+      document.getElementById('export-json-btn').addEventListener('click', exportBackupJson);
+      document.getElementById('import-json-input').addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) importBackupJson(f);
+        e.target.value = '';
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('tx-date').value = todayIsoDate();
+      document.getElementById('bill-due-date').value = todayIsoDate();
+      document.getElementById('dashboard-month').value = currentMonthKey();
+      document.getElementById('budget-month').value = currentMonthKey();
+
+      bindEvents();
+      switchView('dashboard');
+      initSupabase();
+    });
+  </script>
+</body>
+</html>
